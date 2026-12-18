@@ -1,11 +1,9 @@
 ---
-title: "Pixels are more complex than I thought"
-slug: "pixels-are-more-complex-than-i-thought"
-createdAt: "2026-04-28"
-updatedAt: "2026-05-03"
+title: "Pixels are Complex"
+slug: "pixels-are-complex"
+createdAt: "2026-08-03"
+updatedAt: "2026-08-03"
 ---
-
-## Understanding Bits & Bytes
 
 Bit is the smallest unit of storage—it can be either 1 or 0.
 

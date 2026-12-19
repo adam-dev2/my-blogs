@@ -1,9 +1,10 @@
 ---
 title: "Building My Own Skydive A Desktop AI Assistant"
 slug: "building-my-own-skydive-a-desktop-ai-assistant"
-createdAt: "2026-12-16"
-updatedAt: "2026-12-17"
+createdAt: "2026-02-18"
+updatedAt: "2026-02-25"
 ---
+
 
 I've been experimenting with the idea of building my own version of Skydive, an AI assistant that can actually understand what's happening on your desktop and eventually interact with it.
 

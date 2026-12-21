@@ -1,8 +1,8 @@
 ---
 title: "Building My Own Skydive A Desktop AI Assistant"
 slug: "building-my-own-skydive-a-desktop-ai-assistant"
-createdAt: "2026-02-18"
-updatedAt: "2026-02-25"
+createdAt: "2026-12-18"
+updatedAt: "2026-12-25"
 ---
 
 

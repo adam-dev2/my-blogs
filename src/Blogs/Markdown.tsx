@@ -1,4 +1,6 @@
 import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 
 export function Markdown({ source }: { source: string }) {
@@ -6,10 +8,23 @@ export function Markdown({ source }: { source: string }) {
     <div className="scrollbar-none font-sans text-[15px] leading-7 text-zinc-300">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeRaw, rehypeSanitize]}
         components={{
           p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
           strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
           em: ({ children }) => <em className="text-zinc-200 italic">{children}</em>,
+          img: (props) => {
+            const { node, ...imageProps } = props;
+            void node;
+
+            return (
+              <img
+                {...imageProps}
+                className="mb-4 max-w-full rounded-lg border border-[#26262b] last:mb-0"
+                loading="lazy"
+              />
+            );
+          },
           a: ({ children, href }) => (
             <a
               href={href}

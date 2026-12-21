@@ -28,7 +28,7 @@ function parseFrontmatter(raw: string): { data: Frontmatter; content: string } {
   }
 
   const data: Partial<Record<keyof Frontmatter, string>> = {};
-  for (const line of match[1].split("\n")) {
+  for (const line of match[1].split(/\r?\n/)) {
     const pair = line.match(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*(.*)$/);
     if (!pair) continue;
     let value = pair[2].trim();

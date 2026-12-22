@@ -2,7 +2,7 @@ import Blog from "./Blog.tsx"
 
 const App = () => {
   return (
-    <div className="h-screen w-screen">
+    <div className="min-h-dvh w-full">
       <Blog />
     </div>
   )

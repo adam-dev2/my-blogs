@@ -150,6 +150,7 @@ export default function Blog() {
     const onHashChange = () => setSelectedSlug(readSlugFromHash());
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", syncFromLocation);
+    setSidebarOpen(true)
     return () => {
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("popstate", syncFromLocation);

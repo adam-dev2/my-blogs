@@ -65,30 +65,30 @@ Alert search or RRN → `get_alert` + `get_alert_evidence` → pivot by user / I
 ### 1. System overview
 Where the MCP server sits.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="../../public/rapid7Arch1.png" />
+<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch1.png" />
 
  
 ### 2. Inside the server
 How a tool call is processed.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="../../public/rapid7Arch2.png" />
+<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch2.png" />
 
  
 ### 3. Composite tool: one call, many sources
 Example: `investigate_ip_network_activity`.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="../../public/rapid7Arch3.png" />
+<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch3.png" />
 
  
 ### 4. Investigation flow
 From alert to evidence-linked report.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="../../public/rapid7Arch4.png" />
+<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch4.png" />
 
  
 ### 5. Log set resolution
 No tenant-specific IDs for the model to memorise.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="../../public/rapid7Arch5.png" />
+<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch5.png" />
 
  

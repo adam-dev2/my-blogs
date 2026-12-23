@@ -206,7 +206,7 @@ export default function Blog() {
         </div>
       ) : (
         <div className="mx-auto w-full max-w-5xl px-6 pb-8 flex-1 min-h-0">
-          <div className="relative flex h-[min(46rem,calc(100dvh-11.25rem))] min-h-[26rem] overflow-hidden rounded-xl border border-[#26262b] bg-[#141417] lg:h-[min(56rem,calc(100dvh-11.25rem))]">
+          <div className="relative flex h-[min(46rem,calc(100dvh-11.25rem))] min-h-104 overflow-hidden rounded-xl border border-[#26262b] bg-[#141417] lg:h-[min(56rem,calc(100dvh-11.25rem))]">
             {sidebarOpen && (
               <div
                 className="absolute inset-0 z-10 bg-black/60 md:hidden"

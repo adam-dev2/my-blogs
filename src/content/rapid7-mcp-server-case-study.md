@@ -3,6 +3,8 @@ title: "Rapid7 MCP Server: Case Study"
 slug: "rapid7-mcp-server-case-study"
 createdAt: "2026-12-22"
 updatedAt: "2026-12-23"
+description: "How I designed a 42-tool MCP server that exposes Rapid7 InsightIDR to LLM agents for SOC investigations."
+tags: "security, mcp, case-study"
 ---
 
 # Rapid7 InsightIDR MCP Server
@@ -65,30 +67,89 @@ Alert search or RRN → `get_alert` + `get_alert_evidence` → pivot by user / I
 ### 1. System overview
 Where the MCP server sits.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch1.png" />
+```mermaid
+flowchart LR
+    A([SOC Analyst]) --> C["MCP clients<br/>Claude Desktop / AI SOC Assistant"]
+    C <-->|"MCP over stdio"| S["Rapid7 InsightIDR MCP Server<br/>read-only, no LLM inside"]
+    S <-->|"REST + LEQL"| R[("Rapid7 InsightIDR")]
+    A -.->|"takes response actions"| R
+```
 
  
 ### 2. Inside the server
 How a tool call is processed.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch2.png" />
+```mermaid
+flowchart TB
+    IN["Tool call from agent"] --> V["Input validation (Zod)"]
+    V --> T["42 tools across 10 domains"]
+    T --> P["Primitive tools<br/>alerts, investigations, logs, assets, rules"]
+    T --> X["Composite tools<br/>firewall, M365, endpoint, auth"]
+    P --> H
+    X --> H
+    subgraph H["Shared layer"]
+        direction LR
+        L["Log set resolver"]
+        TM["Time contract"]
+        PG["Polling and pagination"]
+    end
+    H --> API[("InsightIDR APIs")]
+```
 
  
 ### 3. Composite tool: one call, many sources
 Example: `investigate_ip_network_activity`.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch3.png" />
+```mermaid
+flowchart LR
+    Q["investigate_ip_network_activity"] --> B["Blocked traffic"]
+    Q --> AL["Allowed traffic"]
+    Q --> TI["Threat intel"]
+    Q --> AN["Data-transfer anomalies"]
+    B --> M["Combined result"]
+    AL --> M
+    TI --> M
+    AN --> M
+    M --> LLM["Agent reasons and picks next pivot"]
+```
 
  
 ### 4. Investigation flow
 From alert to evidence-linked report.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch4.png" />
+```mermaid
+sequenceDiagram
+    actor A as Analyst
+    participant L as LLM Agent
+    participant M as MCP Server
+    participant R as InsightIDR
+
+    A->>L: Investigate this alert
+    L->>M: get_alert and get_alert_evidence
+    M->>R: Fetch alert and evidence
+    R-->>M: Alert data
+    M-->>L: Users, IPs, hosts
+    loop Pivot until the hypothesis is answered
+        L->>M: User, IP or host tool
+        M->>R: LEQL / REST queries
+        R-->>M: Events
+        M-->>L: Grouped findings
+    end
+    L-->>A: Evidence-linked report
+```
 
  
 ### 5. Log set resolution
 No tenant-specific IDs for the model to memorise.
  
-<img width="1043" height="110" alt="Screen understanding flow" src="./rapid7Arch5.png" />
+```mermaid
+flowchart LR
+    T["Tool declares a category<br/>firewall, o365, sysmon, assetAuth"] --> O{"Override given?"}
+    O -->|Yes| U["Use resolved IDs"]
+    O -->|No| C{"IDs configured?"}
+    C -->|Yes| U
+    C -->|No| D["Discover via list_log_sets"]
+    D --> U
+```
 
  

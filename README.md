@@ -8,7 +8,8 @@ Personal blog and devlog site for [Adam](https://adamhq.site) — notes on git i
 - [Vite 8](https://vite.dev) for tooling
 - [Tailwind CSS v4](https://tailwindcss.com)
 - [lucide-react](https://lucide.dev) for icons
-- Custom, dependency-free Markdown renderer (no `react-markdown`)
+- [react-markdown](https://github.com/remarkjs/react-markdown) with `remark-gfm`, `rehype-highlight`, `rehype-slug`
+- Deployed as a static site on Vercel (no backend)
 
 ## Getting started
 
@@ -19,7 +20,7 @@ npm install
 # start the dev server
 npm run dev
 
-# type-check + production build
+# type-check + production build + static post pages
 npm run build
 
 # preview the production build
@@ -41,50 +42,64 @@ title: "My post title"
 slug: "my-post-title"
 createdAt: "2026-07-01"
 updatedAt: "2026-07-15"
+description: "One sentence shown on the home page and in link previews."
+tags: "mcp, security"
 ---
 
 Your post content in Markdown...
 ```
 
-| Field       | Required | Notes                                              |
-| ----------- | -------- | -------------------------------------------------- |
-| `title`     | yes      | Shown in the sidebar and article header             |
-| `slug`      | no       | URL fragment (`#/my-post-title`); falls back to a slugified title |
-| `createdAt` | yes      | ISO date (`YYYY-MM-DD`); used for sorting, newest first |
-| `updatedAt` | yes      | ISO date, shown under the title                     |
+| Field         | Required | Notes                                                                 |
+| ------------- | -------- | --------------------------------------------------------------------- |
+| `title`       | yes      | Shown in the card, article header and page title                      |
+| `slug`        | no       | URL path (`/posts/my-post-title`); falls back to a slugified title    |
+| `createdAt`   | yes      | ISO date (`YYYY-MM-DD`); used for sorting, newest first               |
+| `updatedAt`   | yes      | ISO date; shown only when it differs from `createdAt`                 |
+| `description` | no       | Card excerpt and meta description; derived from the post if omitted   |
+| `tags`        | no       | Comma-separated list (or `[a, b]`); shown on cards and in the header  |
+
+Reading time is calculated automatically (~200 words per minute).
 
 ### Supported Markdown
 
-The custom renderer (`src/Blogs/Markdown.tsx`) supports:
-
-- Paragraphs
-- `#`–`######` headings (rendered as `h3`)
-- Fenced code blocks (```` ``` ````)
-- Unordered lists (`- ` / `* `) and ordered lists (`1. `)
-- Inline `code` and `**bold**`
+- Paragraphs, `#`–`######` headings with anchor IDs
+- Fenced code blocks with syntax highlighting and a copy button
+- ```` ```mermaid ```` fenced blocks rendered as diagrams (loaded on demand)
+- Unordered lists, ordered lists, blockquotes, tables
+- Inline `code`, **bold**, *italic*, links, images and raw HTML (sanitized)
 
 ## Features
 
-- **Hash-based routing** — each post lives at `#/slug`, with back/forward navigation support. The homepage shows the full archive.
-- **Collapsible sidebar** — on desktop the post list is an in-layout sidebar open by default; on mobile it becomes a slide-in overlay. Both can be closed with the × button and reopened with the hamburger menu.
-- **Archive view** — a scroll-faded list of every post with created/updated dates.
-- **Fade-on-scroll lists** — `ScrollFade` adds top/bottom gradient masks to scrollable areas.
-- **SEO & social meta** — Open Graph, Twitter Card, canonical URL and description tags in `index.html`.
+- **Clean, shareable URLs** — posts live at `/posts/:slug` using the History API, with a Share button (native share sheet on mobile, copy-link on desktop). Old `#/slug` links redirect automatically.
+- **Reading-first layout** — normal page scrolling, a single ~68ch column, auto-generated table of contents on longer posts, and previous/next post navigation.
+- **Per-post link previews** — the build generates a static HTML file for every post (`dist/posts/<slug>/index.html`) with its own title, description, canonical URL, Open Graph, Twitter and BlogPosting tags. `vercel.json` rewrites unknown `/posts/*` requests to the SPA.
+- **Home page** — intro plus post cards with excerpts, dates, reading times and tags.
+- **404 state** — unknown post slugs render a "Post not found" page.
+- **SEO extras** — `sitemap.xml` is generated at build time; `robots.txt` points to it; `og-image.png` is the default social card.
+- **Accessibility** — skip link, landmarks, visible focus rings, reduced-motion support, and scroll management on navigation.
+- **Theme** — dark grid background with a restrained amber terminal accent.
 
 ## Project structure
 
 ```
 src/
 ├── App.tsx                  # root component
-├── Blog.tsx                 # main layout: header, archive, article, sidebar
+├── Blog.tsx                 # router, layout, home/post/not-found pages, share button
 ├── Blogs/
-│   ├── Blogs.ts             # frontmatter parsing + post loading/sorting
-│   └── Markdown.tsx         # custom markdown renderer
+│   ├── Blogs.ts             # frontmatter parsing, post loading/sorting, TOC extraction
+│   └── Markdown.tsx         # markdown renderer, code blocks, headings
 ├── content/                 # blog posts (Markdown with frontmatter)
 ├── main.tsx                 # entry point
-└── index.css                # Tailwind + global styles
+└── index.css                # Tailwind, global styles, syntax-highlight overrides
+scripts/
+└── generate-post-pages.mjs  # builds static per-post HTML + sitemap.xml after vite build
+public/
+├── og-image.png             # default social preview image
+├── robots.txt
+└── ...                      # favicon and post images
+vercel.json                  # SPA fallback for /posts/*
 ```
 
 ## Deployment
 
-Build with `npm run build` and serve the generated `dist/` from any static host (the site is currently deployed at [blogs.adamhq.site](https://blogs.adamhq.site)).
+Push to Vercel. The build command is `npm run build`, which runs `tsc -b`, `vite build`, then `scripts/generate-post-pages.mjs`. The output is `dist/`; no server or environment variables are needed.

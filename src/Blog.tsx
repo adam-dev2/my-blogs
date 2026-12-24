@@ -1,292 +1,643 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Menu, X } from 'lucide-react'
-import { POSTS, type Post } from "./Blogs/Blogs.ts";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Share2 } from "lucide-react";
+import { POSTS, extractHeadings, type Post } from "./Blogs/Blogs.ts";
 import { Markdown } from "./Blogs/Markdown.tsx";
 
+const SITE_URL = "https://blogs.adamhq.site";
+const SITE_DESCRIPTION =
+  "Adam Durwaish — Backend Engineer. Notes and devlogs on git internals, MCP servers, security, search and systems engineering.";
 
-interface RowInterface {
-  key: number
-  post: Post
-  index: number
-  active: boolean
-  compact?: boolean
-  onClick: () => void
+type Route = { name: "home" } | { name: "post"; slug: string } | { name: "notFound" };
+
+const POST_PREFIX = "/posts/";
+const scrollPositions = new Map<string, number>();
+
+function locationKey(): string {
+  return window.location.pathname + window.location.search;
 }
 
+function readRoute(): Route {
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
 
-function formatDate(d: string) {
-  return new Date(d).toLocaleDateString("en-US", {
+  if (path === "/" || path === "/index.html") {
+    return { name: "home" };
+  }
+
+  if (path.startsWith(POST_PREFIX)) {
+    const slug = decodeURIComponent(path.slice(POST_PREFIX.length));
+    if (slug && !slug.includes("/") && POSTS.some((post) => post.slug === slug)) {
+      return { name: "post", slug };
+    }
+  }
+
+  return { name: "notFound" };
+}
+
+/** Old links used `#/slug`. Send them to the real post URL. */
+function migrateLegacyHash() {
+  const hash = window.location.hash;
+  if (!hash.startsWith("#/")) return;
+
+  const slug = hash.slice(2).replace(/^\/+|\/+$/g, "");
+  const target = slug ? `/posts/${encodeURIComponent(slug)}` : "/";
+  window.history.replaceState(null, "", target + window.location.search);
+}
+
+function formatDate(value: string): string {
+  // Dates are stored as YYYY-MM-DD. Parse them as local dates so readers in
+  // western timezones don't see the previous day.
+  const [year, month, day] = value.split("-").map(Number);
+  const date = year && month && day ? new Date(year, month - 1, day) : new Date(value);
+  return date.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 }
 
-function ScrollFade({
+function hasBeenUpdated(post: Post): boolean {
+  return post.updatedAt !== post.createdAt;
+}
+
+function setMeta(attr: "name" | "property", key: string, content: string) {
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!el) {
+    el = document.createElement("meta");
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
+  }
+  el.setAttribute("content", content);
+}
+
+function setCanonical(href: string) {
+  let el = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!el) {
+    el = document.createElement("link");
+    el.setAttribute("rel", "canonical");
+    document.head.appendChild(el);
+  }
+  el.setAttribute("href", href);
+}
+
+function applyPageMeta({
+  title,
+  description,
+  path,
+  type,
+}: {
+  title: string;
+  description: string;
+  path: string;
+  type: "website" | "article";
+}) {
+  const url = `${SITE_URL}${path}`;
+  document.title = title;
+
+  setCanonical(path === "/" ? `${SITE_URL}/` : url);
+  setMeta("name", "description", description);
+  setMeta("property", "og:title", title);
+  setMeta("property", "og:description", description);
+  setMeta("property", "og:url", url);
+  setMeta("property", "og:type", type);
+  setMeta("name", "twitter:title", title);
+  setMeta("name", "twitter:description", description);
+}
+
+const NavigateContext = createContext<(to: string, opts?: { replace?: boolean }) => void>(() => {});
+
+function Link({
+  to,
   children,
   className,
-  maxHeightClass,
+  onClick,
+  ariaLabel,
 }: {
+  to: string;
   children: ReactNode;
   className?: string;
-  maxHeightClass?: string;
+  onClick?: () => void;
+  ariaLabel?: string;
 }) {
-  const [atBottom, setAtBottom] = useState(true);
-  const [atTop, setAtTop] = useState(true);
-  const ref = useRef<HTMLDivElement>(null);
+  const navigate = useContext(NavigateContext);
 
-  const checkScroll = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 8);
-    setAtTop(el.scrollTop < 8);
-  }, []);
-
-  useEffect(() => {
-    checkScroll();
-  }, [checkScroll]);
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.();
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    navigate(to);
+  };
 
   return (
-    <div className={`relative overflow-hidden ${className ?? ""}`}>
-      <div
-        ref={ref}
-        onScroll={checkScroll}
-        className={`overflow-y-auto scrollbar-none ${maxHeightClass ?? "h-full"}`}
-      >
-        {children}
-      </div>
-      <div
-        className={`pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#141417] to-transparent transition-opacity ${atBottom ? "opacity-0" : "opacity-100"
-          }`}
-      />
-      <div
-        className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#141417] to-transparent transition-opacity ${atTop ? "opacity-0" : "opacity-100"
-          }`}
-      />
-    </div>
+    <a href={to} onClick={handleClick} className={className} aria-label={ariaLabel}>
+      {children}
+    </a>
   );
 }
 
-function EntryRow({ post, index, active, onClick, compact }: RowInterface) {
+function ShareButton({ post }: { post: Post }) {
+  const [copied, setCopied] = useState(false);
+  const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeout.current) clearTimeout(timeout.current);
+    };
+  }, []);
+
+  const share = async () => {
+    const url = `${window.location.origin}/posts/${post.slug}`;
+    const data = { title: post.title, text: post.description, url };
+
+    if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data))) {
+      try {
+        await navigator.share(data);
+        return;
+      } catch (error) {
+        if ((error as DOMException).name === "AbortError") return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      if (timeout.current) clearTimeout(timeout.current);
+      timeout.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt("Copy this link:", url);
+    }
+  };
+
   return (
     <button
-      onClick={onClick}
-      aria-current={active ? "true" : undefined}
-      className={[
-        "w-full cursor-pointer text-left border-b last:border-b-0 border-[#1f1f24] px-4 py-3 transition-colors",
-        "hover:bg-[#1b1b1f]",
-        active ? "bg-[#1b1b1f] border-l-2 border-l-[#d98a2b] pl-3.5" : "border-l-2 border-l-transparent",
-      ].join(" ")}
+      type="button"
+      onClick={share}
+      aria-label={copied ? "Link copied to clipboard" : "Share this post"}
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#26262b] bg-[#141417] px-3 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:border-[#d98a2b] hover:text-white"
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className={`font-mono truncate ${active ? "text-[#d98a2b]" : "text-white"} text-[15px]`}>
-          {post.title}
-        </span>
-        {!compact && (
-          <span className="font-mono text-[11px] text-zinc-500 shrink-0">
-            #{String(index + 1).padStart(2, "0")}
-          </span>
-        )}
-      </div>
-      <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-zinc-500">
-        <span>created {formatDate(post.createdAt)}</span>
-        <span>updated {formatDate(post.updatedAt)}</span>
-      </div>
+      {copied ? <Check size={14} className="text-[#d98a2b]" /> : <Share2 size={14} />}
+      <span aria-live="polite">{copied ? "Link copied" : "Share"}</span>
     </button>
   );
 }
 
-function readSlugFromHash(): string | null {
-  const slug = window.location.hash.replace(/^#\/?/, "");
-  return slug || null;
-}
-
-function SiteHeader() {
+function SiteHeader({ post }: { post: Post | null }) {
   return (
-    <header className="mx-auto w-full max-w-5xl px-6 pt-10 pb-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span className="font-mono text-xs text-[#d98a2b]">~/blogs</span>
-          <h1 className="mt-1 font-mono text-3xl text-white tracking-tight">
-            Adam
-          </h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Backend engineer · devlogs on git internals, MCP servers,
-            security, search and systems engineering.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <a
-            href="https://adamhq.site"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Visit my portfolio at adamhq.site"
-            className="group hidden items-center gap-1.5 rounded-md border border-[#26262b] bg-[#141417] px-3 py-1.5 font-mono text-[11px] text-zinc-400 transition-colors hover:border-[#d98a2b] hover:text-white sm:flex"
-          >
-            portfolio
-            <span className="text-[#d98a2b] transition-transform group-hover:translate-x-0.5">&rarr;</span>
-          </a>
-          <div className="hidden rounded-md border border-[#26262b] bg-[#141417] px-3 py-1.5 font-mono text-[11px] text-zinc-400 sm:block">
-            {POSTS.length} archived {POSTS.length === 1 ? "note" : "notes"}
-          </div>
-        </div>
+    <header className="sticky top-0 z-30 border-b border-[#1f1f24] bg-[#0a0a0c]/85 backdrop-blur">
+      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-6">
+        <Link
+          to="/"
+          className="group flex items-center gap-1.5 font-mono text-sm"
+          ariaLabel="Adam's blogs home"
+        >
+          <span className="text-[#d98a2b]">~/</span>
+          <span className="text-white transition-colors group-hover:text-zinc-300">blogs</span>
+        </Link>
+
+        <nav className="flex items-center gap-2" aria-label="Site navigation">
+          {post ? (
+            <>
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:text-white"
+              >
+                <ArrowLeft size={14} />
+                All posts
+              </Link>
+              <ShareButton post={post} />
+            </>
+          ) : (
+            <a
+              href="https://adamhq.site"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Visit my portfolio at adamhq.site"
+              className="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:text-white"
+            >
+              portfolio
+              <ArrowUpRight
+                size={14}
+                className="text-[#d98a2b] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              />
+            </a>
+          )}
+        </nav>
       </div>
     </header>
   );
 }
 
-export default function Blog() {
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(() =>
-    readSlugFromHash()
+function SiteFooter() {
+  return (
+    <footer className="border-t border-[#1f1f24]">
+      <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-1.5 px-6 py-6 font-mono text-xs text-zinc-400 sm:flex-row">
+        <span>© {new Date().getFullYear()} Adam</span>
+        <a
+          href="https://adamhq.site"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="transition-colors hover:text-white"
+        >
+          adamhq.site
+        </a>
+      </div>
+    </footer>
   );
-  const [sidebarOpen, setSidebarOpen] = useState(() =>
-    window.matchMedia("(min-width: 768px)").matches
-  );
+}
 
-  const selected = POSTS.find((p) => p.slug === selectedSlug) || null;
+function PostCard({ post, index }: { post: Post; index: number }) {
+  return (
+    <li>
+      <Link
+        to={`/posts/${post.slug}`}
+        className="group block rounded-xl border border-[#26262b] bg-[#141417] p-5 transition-colors hover:border-[#d98a2b]/60 hover:bg-[#17171b] sm:p-6"
+      >
+        <div className="flex items-baseline justify-between gap-4">
+          <h3 className="text-lg font-semibold tracking-tight text-white transition-colors group-hover:text-[#f0b15c]">
+            {post.title}
+          </h3>
+          <span
+            aria-hidden="true"
+            className="hidden shrink-0 font-mono text-[11px] text-zinc-400 sm:block"
+          >
+            {String(index + 1).padStart(2, "0")}
+          </span>
+        </div>
+        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">{post.description}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-zinc-400">
+          <time dateTime={post.createdAt}>{formatDate(post.createdAt)}</time>
+          <span aria-hidden="true">·</span>
+          <span>{post.readingTime} min read</span>
+          {post.tags.length > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-zinc-400">{post.tags.map((tag) => `#${tag}`).join(" ")}</span>
+            </>
+          )}
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+function HomePage() {
+  return (
+    <main id="main-content" className="mx-auto w-full max-w-3xl flex-1 px-6 pt-12 pb-20">
+      <section className="border-b border-[#1f1f24] pb-8">
+        <p className="font-mono text-xs text-[#d98a2b]">~/blogs</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white md:text-4xl">
+          Adam
+        </h1>
+        <p className="mt-3 max-w-xl leading-relaxed text-zinc-400">
+          Backend engineer. Notes and devlogs on git internals, MCP servers, security, search and
+          systems engineering.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-3 font-mono text-xs text-zinc-400">
+          <a
+            href="https://adamhq.site"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 transition-colors hover:text-white"
+          >
+            portfolio
+            <ArrowUpRight size={13} className="text-[#d98a2b]" />
+          </a>
+          <span aria-hidden="true">·</span>
+          <span>
+            {POSTS.length} {POSTS.length === 1 ? "note" : "notes"}
+          </span>
+        </div>
+      </section>
+
+      <section className="mt-8" aria-labelledby="writing-heading">
+        <div className="mb-4 flex items-baseline justify-between">
+          <h2
+            id="writing-heading"
+            className="font-mono text-xs tracking-wider text-zinc-400 uppercase"
+          >
+            Writing
+          </h2>
+          <p className="font-mono text-[11px] text-zinc-400">newest first</p>
+        </div>
+        <ul className="space-y-4">
+          {POSTS.map((post, index) => (
+            <PostCard key={post.id} post={post} index={index} />
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}
+
+function TableOfContents({
+  headings,
+  className,
+}: {
+  headings: { id: string; text: string; level: number }[];
+  className?: string;
+}) {
+  return (
+    <nav aria-label="Table of contents" className={className}>
+      <p className="font-mono text-[11px] tracking-wider text-zinc-400 uppercase">On this page</p>
+      <ul className="mt-3 space-y-2 border-l border-[#26262b] text-sm">
+        {headings.map((heading) => (
+          <li key={heading.id} className={heading.level === 3 ? "pl-6" : "pl-3"}>
+            <a
+              href={`#${heading.id}`}
+              className="-ml-px block border-l border-transparent pl-3 leading-snug text-zinc-400 transition-colors hover:border-[#d98a2b] hover:text-[#e09a3e]"
+            >
+              {heading.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function PostFooterNav({ post }: { post: Post }) {
+  const index = POSTS.findIndex((item) => item.id === post.id);
+  const newer = index > 0 ? POSTS[index - 1] : null;
+  const older = index >= 0 && index < POSTS.length - 1 ? POSTS[index + 1] : null;
+
+  if (!newer && !older) return null;
+
+  return (
+    <nav aria-label="More posts" className="mt-16 border-t border-[#1f1f24] pt-8">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {older ? (
+          <Link
+            to={`/posts/${older.slug}`}
+            className="group rounded-xl border border-[#26262b] bg-[#141417] p-4 transition-colors hover:border-[#d98a2b]/60"
+          >
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-wider text-zinc-400 uppercase">
+              <ArrowLeft size={13} className="text-[#d98a2b]" />
+              Older
+            </span>
+            <span className="mt-2 block font-medium text-white transition-colors group-hover:text-[#f0b15c]">
+              {older.title}
+            </span>
+          </Link>
+        ) : (
+          <span aria-hidden="true" />
+        )}
+        {newer && (
+          <Link
+            to={`/posts/${newer.slug}`}
+            className="group rounded-xl border border-[#26262b] bg-[#141417] p-4 text-right transition-colors hover:border-[#d98a2b]/60 sm:col-start-2"
+          >
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-wider text-zinc-400 uppercase">
+              Newer
+              <ArrowRight size={13} className="text-[#d98a2b]" />
+            </span>
+            <span className="mt-2 block font-medium text-white transition-colors group-hover:text-[#f0b15c]">
+              {newer.title}
+            </span>
+          </Link>
+        )}
+      </div>
+    </nav>
+  );
+}
+
+function PostPage({ post }: { post: Post }) {
+  const headings = extractHeadings(post.content);
+  const hasToc = headings.length >= 2;
+
+  return (
+    <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-6 pt-10 pb-20 md:pt-14">
+      <div className={hasToc ? "xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:gap-14" : ""}>
+        <div className={hasToc ? "min-w-0 max-w-[68ch]" : "mx-auto min-w-0 max-w-[68ch]"}>
+          <article>
+            <header className="mb-8 border-b border-[#1f1f24] pb-6">
+              {post.tags.length > 0 && (
+                <div className="mb-4 flex flex-wrap gap-2">
+                  {post.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded border border-[#26262b] bg-[#141417] px-2 py-0.5 font-mono text-[11px] text-zinc-400"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <h1 className="text-3xl font-semibold tracking-tight text-white md:text-4xl md:leading-tight">
+                {post.title}
+              </h1>
+              <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-zinc-400">
+                <time dateTime={post.createdAt}>{formatDate(post.createdAt)}</time>
+                {hasBeenUpdated(post) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>Updated {formatDate(post.updatedAt)}</span>
+                  </>
+                )}
+                <span aria-hidden="true">·</span>
+                <span>{post.readingTime} min read</span>
+              </div>
+            </header>
+
+            {hasToc && (
+              <details className="mb-8 rounded-lg border border-[#26262b] bg-[#141417] p-4 xl:hidden">
+                <summary className="cursor-pointer font-mono text-xs tracking-wider text-zinc-300 uppercase">
+                  On this page
+                </summary>
+                <ul className="mt-3 space-y-2 text-sm">
+                  {headings.map((heading) => (
+                    <li key={heading.id} className={heading.level === 3 ? "pl-4" : ""}>
+                      <a
+                        href={`#${heading.id}`}
+                        className="text-zinc-400 transition-colors hover:text-[#e09a3e]"
+                      >
+                        {heading.text}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            <Markdown source={post.content} />
+          </article>
+
+          <PostFooterNav post={post} />
+        </div>
+
+        {hasToc && (
+          <aside className="hidden xl:block">
+            <TableOfContents
+              headings={headings}
+              className="sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto pb-4"
+            />
+          </aside>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function NotFoundPage() {
+  return (
+    <main id="main-content" className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center px-6 py-24 text-center">
+      <p className="font-mono text-xs tracking-wider text-[#d98a2b] uppercase">404</p>
+      <h1 className="mt-3 text-2xl font-semibold tracking-tight text-white">Post not found</h1>
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-zinc-400">
+        That link doesn't match any published post. It may have been renamed or never existed.
+      </p>
+      <Link
+        to="/"
+        className="mt-6 inline-flex items-center gap-2 rounded-md border border-[#26262b] bg-[#141417] px-4 py-2 font-mono text-xs text-zinc-200 transition-colors hover:border-[#d98a2b] hover:text-white"
+      >
+        <ArrowLeft size={14} />
+        Back to all posts
+      </Link>
+    </main>
+  );
+}
+
+export default function Blog() {
+  const [route, setRoute] = useState<Route>(() => {
+    migrateLegacyHash();
+    return readRoute();
+  });
+
+  const activeKey = useRef(locationKey());
+  const pendingScroll = useRef<number | null>(null);
+  const isFirstRender = useRef(true);
+
+  const navigate = useCallback((to: string, opts?: { replace?: boolean }) => {
+    if (to === locationKey()) return;
+    scrollPositions.set(activeKey.current, window.scrollY);
+    pendingScroll.current = 0;
+    if (opts?.replace) {
+      window.history.replaceState(null, "", to);
+    } else {
+      window.history.pushState(null, "", to);
+    }
+    setRoute(readRoute());
+  }, []);
 
   useEffect(() => {
-    const syncFromLocation = () => setSelectedSlug(readSlugFromHash());
-    const onHashChange = () => setSelectedSlug(readSlugFromHash());
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+
+    const onPopState = () => {
+      migrateLegacyHash();
+      const nextKey = locationKey();
+      // Heading-anchor navigation only changes the hash; leave the scroll alone.
+      if (nextKey === activeKey.current) return;
+      scrollPositions.set(activeKey.current, window.scrollY);
+      pendingScroll.current = scrollPositions.get(nextKey) ?? 0;
+      setRoute(readRoute());
+    };
+
+    const onHashChange = () => {
+      if (!window.location.hash.startsWith("#/")) return;
+      migrateLegacyHash();
+      pendingScroll.current = 0;
+      setRoute(readRoute());
+    };
+
+    window.addEventListener("popstate", onPopState);
     window.addEventListener("hashchange", onHashChange);
-    window.addEventListener("popstate", syncFromLocation);
-    setSidebarOpen(true)
     return () => {
+      window.removeEventListener("popstate", onPopState);
       window.removeEventListener("hashchange", onHashChange);
-      window.removeEventListener("popstate", syncFromLocation);
     };
   }, []);
 
   useEffect(() => {
-    document.title = selected
-      ? `Adam | Backend Engineer | ${selected.title}`
-      : "Adam | Backend Engineer | Blogs";
-  }, [selected]);
+    activeKey.current = locationKey();
 
-  const closeSidebarOnMobile = () => {
-    if (!window.matchMedia("(min-width: 768px)").matches) {
-      setSidebarOpen(false);
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      const hash = window.location.hash;
+      if (hash && !hash.startsWith("#/")) {
+        const id = decodeURIComponent(hash.slice(1));
+        requestAnimationFrame(() => {
+          document.getElementById(id)?.scrollIntoView();
+        });
+      }
+      return;
     }
-  };
 
-  const openPost = (slug: string) => {
-    window.history.pushState(null, "", `#/${slug}`);
-    setSelectedSlug(slug);
-    closeSidebarOnMobile();
-  };
+    const y = pendingScroll.current ?? 0;
+    pendingScroll.current = null;
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  }, [route]);
 
-  const goHome = () => {
-    window.history.pushState(null, "", window.location.pathname + window.location.search);
-    setSelectedSlug(null);
-    closeSidebarOnMobile();
-  };
+  useEffect(() => {
+    if (route.name === "post") {
+      const post = POSTS.find((item) => item.slug === route.slug);
+      if (post) {
+        applyPageMeta({
+          title: `${post.title} | Adam`,
+          description: post.description,
+          path: `/posts/${post.slug}`,
+          type: "article",
+        });
+        return;
+      }
+    }
+
+    if (route.name === "home") {
+      applyPageMeta({
+        title: "Adam | Backend Engineer | Blogs",
+        description: SITE_DESCRIPTION,
+        path: "/",
+        type: "website",
+      });
+      return;
+    }
+
+    applyPageMeta({
+      title: "Post not found | Adam",
+      description: SITE_DESCRIPTION,
+      path: window.location.pathname,
+      type: "website",
+    });
+  }, [route]);
+
+  const post = route.name === "post" ? (POSTS.find((item) => item.slug === route.slug) ?? null) : null;
 
   return (
-    <div className="min-h-screen flex flex-col text-white font-sans bg-[#0a0a0c] bg-grid-pattern">
-      <SiteHeader />
-
-      {!selected ? (
-        <div className="mx-auto w-full max-w-2xl px-6 pb-10 flex-1 min-h-0">
-          <div className="flex h-[min(42rem,calc(100dvh-11.75rem))] min-h-[26rem] flex-col border border-[#26262b] rounded-xl bg-[#141417] p-6 lg:h-[min(48rem,calc(100dvh-11.75rem))]">
-            <div className="mb-5 flex items-baseline justify-between">
-              <h2 className="font-mono text-lg text-white">Archive</h2>
-              <p className="font-mono text-xs text-zinc-500">newest first</p>
-            </div>
-            <ScrollFade className="flex-1 min-h-0 border border-[#26262b] rounded-lg bg-[#0e0e10]">
-              {POSTS.map((post, i) => (
-                <EntryRow
-                  key={post.id}
-                  post={post}
-                  index={i}
-                  active={false}
-                  onClick={() => openPost(post.slug)}
-                />
-              ))}
-            </ScrollFade>
-          </div>
-        </div>
-      ) : (
-        <div className="mx-auto w-full max-w-5xl px-6 pb-8 flex-1 min-h-0">
-          <div className="relative flex h-[min(46rem,calc(100dvh-11.25rem))] min-h-104 overflow-hidden rounded-xl border border-[#26262b] bg-[#141417] lg:h-[min(56rem,calc(100dvh-11.25rem))]">
-            {sidebarOpen && (
-              <div
-                className="absolute inset-0 z-10 bg-black/60 md:hidden"
-                onClick={() => setSidebarOpen(false)}
-              />
-            )}
-            <div
-              className={`absolute inset-y-0 left-0 z-20 flex h-full w-75 shrink-0 flex-col border-r border-[#26262b] bg-[#141417] transition-all duration-300 md:static ${sidebarOpen
-                ? "translate-x-0 md:translate-x-0 md:w-75"
-                : "-translate-x-full md:w-0 md:overflow-hidden md:border-r-0"
-                }`}
-            >
-              <div className="flex items-center justify-between border-b border-[#26262b]">
-                <button
-                  onClick={goHome}
-                  className="w-full px-4 py-3 text-left font-mono text-xs text-zinc-400 hover:text-white"
-                >
-                  &larr; back to Home
-                </button>
-                <button
-                  onClick={() => setSidebarOpen(false)}
-                  aria-label="Close posts list"
-                  className="m-2 flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#26262b] text-white hover:bg-[#212125]"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto scrollbar-none">
-                {POSTS.map((post, i) => (
-                  <EntryRow
-                    key={post.id}
-                    post={post}
-                    index={i}
-                    compact
-                    active={post.id === selected.id}
-                    onClick={() => openPost(post.slug)}
-                  />
-                ))}
-              </div>
-              <a
-                href="https://adamhq.site"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Visit my portfolio at adamhq.site"
-                className="mt-auto flex w-full items-center justify-between border-t border-[#26262b] px-4 py-3 font-mono text-xs text-zinc-400 transition-colors hover:text-white"
-              >
-                <span>portfolio</span>
-                <span className="text-[#d98a2b]">&rarr;</span>
-              </a>
-            </div>
-
-            <ScrollFade className="min-w-0 flex-1">
-              <div className="flex min-h-full flex-col p-5 md:p-8">
-                <div className="mb-4 flex items-center justify-between ">
-                  <button
-                    onClick={() => setSidebarOpen(true)}
-                    aria-label="Open posts list"
-                    className={`flex h-8 w-8 items-center ${sidebarOpen && 'md:hidden'} justify-center rounded border border-[#26262b] text-white hover:bg-[#212125]`}
-                  >
-                    <Menu />
-                  </button>
-                </div>
-
-                <h2 className="mt-3 font-mono text-2xl text-center text-[#d98a2b]">
-                  {selected.title}
-                </h2>
-                <div className="mt-3 flex items-center justify-center gap-4 font-mono text-[11px] text-white">
-                  <span>created {formatDate(selected.createdAt)}</span>
-                  <span>·</span>
-                  <span>updated {formatDate(selected.updatedAt)}</span>
-                </div>
-                <div className="mt-6 flex-1 border border-[#26262b] rounded-lg bg-[#0e0e10] p-6">
-                  <Markdown source={selected.content} />
-                </div>
-              </div>
-            </ScrollFade>
-          </div>
-        </div>
-      )}
-    </div>
+    <NavigateContext.Provider value={navigate}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:border focus:border-[#d98a2b] focus:bg-[#141417] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:text-white"
+      >
+        Skip to content
+      </a>
+      <div className="flex min-h-dvh w-full flex-col bg-[#0a0a0c] bg-grid-pattern font-sans text-white">
+        <SiteHeader post={post} />
+        {route.name === "post" && post ? (
+          <PostPage post={post} />
+        ) : route.name === "home" ? (
+          <HomePage />
+        ) : (
+          <NotFoundPage />
+        )}
+        <SiteFooter />
+      </div>
+    </NavigateContext.Provider>
   );
 }

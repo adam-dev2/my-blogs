@@ -3,6 +3,8 @@ title: "Pixels are Complex"
 slug: "pixels-are-complex"
 createdAt: "2026-08-03"
 updatedAt: "2026-08-03"
+description: "Bits, bytes, RGB, and storage units: how images are encoded and what an uncompressed 1080p video really costs."
+tags: "systems, graphics, fundamentals"
 ---
 
 Bit is the smallest unit of storage—it can be either 1 or 0.

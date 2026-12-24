@@ -17,10 +17,55 @@
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+    background-color: #0a0a0c;
+  }
+
   :focus-visible {
     outline: 2px solid #d98a2b;
     outline-offset: 2px;
   }
+
+  ::selection {
+    background-color: rgb(217 138 43 / 0.3);
+    color: #fff;
+  }
+}
+
+/* Inline code only; fenced code blocks are handled by the custom CodeBlock. */
+.blog-prose :not(pre) > code {
+  border: 1px solid #26262b;
+  border-radius: 0.25rem;
+  background-color: #1b1b1f;
+  padding: 0.125rem 0.375rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+  color: #e5a24a;
+  overflow-wrap: anywhere;
+}
+
+/* Mermaid renders to fit the column; keep the SVG responsive. */
+.mermaid-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+/* On phones, narrow diagrams scale to fit; genuinely wide ones pan inside
+   the card instead of shrinking to unreadable text. */
+@media (max-width: 640px) {
+  .mermaid-diagram.is-wide svg {
+    max-width: 640px;
+  }
+}
+
+/* Keep syntax highlighting on our own surfaces instead of the theme background. */
+.hljs {
+  background: transparent !important;
+  padding: 0;
+  color: #d4d4d8;
 }
 
 @media (prefers-reduced-motion: reduce) {

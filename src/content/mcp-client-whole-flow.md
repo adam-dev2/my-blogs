@@ -3,6 +3,8 @@ title: "MCP Client in my perspective"
 slug: "mcp-client-in-my-perspective"
 createdAt: "2026-08-03"
 updatedAt: "2026-08-03"
+description: "Why MCP clients exist, how they talk to local and remote MCP servers, and how the MCP SDK changed the way we build them."
+tags: "mcp, sdk, architecture"
 ---
 
 I don't think so there are any very good blogs that demonstrates how mcp-clients works or how they are and even why they exists. i mean i have seen majority of them i always felt they lack the depth in it so these are the learnings i did about mcp-client in the past week.

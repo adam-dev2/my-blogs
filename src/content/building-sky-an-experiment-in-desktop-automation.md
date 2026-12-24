@@ -3,6 +3,8 @@ title: "Building Sky: An Experiment in Desktop Automation"
 slug: "building-sky-an-experiment-in-desktop-automation"
 createdAt: "2026-12-18"
 updatedAt: "2026-12-25"
+description: "How I built Sky, an Electron and TypeScript desktop assistant that understands the screen and automates native input on Windows."
+tags: "desktop, automation, electron"
 ---
 
 Sky is a Windows assistant built with Electron and TypeScript. I built it to understand how desktop agents see and act.
